@@ -341,7 +341,41 @@ function escapeHtml(value) {
   })[c]);
 }
 el("printBtn").onclick = () => window.print();
+function scanFeedback(type) {
+  const page = el("scanPage");
+  const message = el("scanMessage");
 
+  page.classList.remove("scan-success", "scan-duplicate");
+  message.classList.remove("feedback-success", "feedback-duplicate");
+
+  void page.offsetWidth;
+
+  if (type === "success") {
+    page.classList.add("scan-success");
+    message.classList.add("feedback-success");
+
+    try {
+      const audio = new (window.AudioContext || window.webkitAudioContext)();
+      const oscillator = audio.createOscillator();
+      const gain = audio.createGain();
+
+      oscillator.frequency.value = 1000;
+      gain.gain.value = 0.12;
+      oscillator.connect(gain);
+      gain.connect(audio.destination);
+      oscillator.start();
+      oscillator.stop(audio.currentTime + 0.15);
+      oscillator.onended = () => audio.close();
+    } catch (e) {}
+  } else {
+    page.classList.add("scan-duplicate");
+    message.classList.add("feedback-duplicate");
+
+    if (navigator.vibrate) {
+      navigator.vibrate([150, 80, 150]);
+    }
+  }
+}
 async function submitScan(rawValue) {
   const barcode = String(rawValue || "").trim();
   if (!barcode) {
