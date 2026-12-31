@@ -1,0 +1,482 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>SGFL Production Tracking</title>
+
+<script src="https://cdn.jsdelivr.net/npm/jsbarcode@3.11.6/dist/JsBarcode.all.min.js"></script>
+<script src="https://unpkg.com/html5-qrcode"></script>
+<script src="https://cdn.jsdelivr.net/npm/xlsx/dist/xlsx.full.min.js"></script>
+
+<style>
+* { box-sizing: border-box; }
+body {
+  margin: 0; font-family: Arial, sans-serif;
+  background: #f1f4f8; color: #202b3c;
+}
+header {
+  background: #172b4d; color: white;
+  padding: 18px 24px; display: flex;
+  justify-content: space-between; align-items: center;
+}
+header h2 { margin: 0; font-size: 20px; }
+.container { max-width: 1200px; margin: 25px auto; padding: 0 15px; }
+.card {
+  background: white; border-radius: 9px;
+  padding: 20px; margin-bottom: 18px;
+  box-shadow: 0 2px 8px #0000000d;
+}
+h3 { margin-top: 0; color: #172b4d; }
+input, select {
+  width: 100%; padding: 11px; margin: 6px 0 13px;
+  border: 1px solid #ccd3dd; border-radius: 5px;
+  font-size: 15px;
+}
+button {
+  background: #1769aa; color: white; border: 0;
+  padding: 11px 17px; border-radius: 5px;
+  cursor: pointer; margin: 4px;
+}
+button:hover { background: #105487; }
+button.secondary { background: #536579; }
+button.danger { background: #b83232; }
+nav { display: flex; flex-wrap: wrap; gap: 5px; margin-bottom: 18px; }
+nav button { background: #344b68; }
+.hidden { display: none !important; }
+.grid {
+  display: grid; grid-template-columns: repeat(auto-fit,minmax(190px,1fr));
+  gap: 12px;
+}
+.stat {
+  background: #edf3fa; border-radius: 7px;
+  padding: 15px; text-align: center;
+}
+.stat strong { display: block; font-size: 25px; margin-top: 7px; }
+table { width: 100%; border-collapse: collapse; font-size: 14px; }
+th, td { border: 1px solid #dce1e8; padding: 9px; text-align: left; }
+th { background: #eaf0f7; }
+.table-wrap { overflow-x: auto; }
+#reader { max-width: 500px; margin: 15px auto; }
+.label-grid {
+  display: grid; grid-template-columns: repeat(2, 1fr); gap: 12px;
+}
+.barcode-label {
+  border: 1px solid #bbb; padding: 12px;
+  text-align: center; background: white;
+  break-inside: avoid;
+}
+.barcode-label svg { max-width: 100%; }
+.small { font-size: 12px; color: #536579; }
+#message { margin: 12px 0; font-weight: bold; }
+@media print {
+  body * { visibility: hidden; }
+  #printArea, #printArea * { visibility: visible; }
+  #printArea {
+    position: absolute; left: 0; top: 0; width: 100%;
+    display: grid; grid-template-columns: repeat(2,1fr);
+  }
+  .barcode-label { margin: 5px; }
+}
+</style>
+<link rel="manifest" href="./manifest.json">
+<meta name="theme-color" content="#17365d">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+</head>
+
+<body>
+<header>
+  <h2>SGFL | Production Tracking System</h2>
+  <span id="userLabel"></span>
+</header>
+
+<div class="container">
+
+<section id="loginSection" class="card">
+  <h3>Staff Login</h3>
+  <label>Email address</label>
+  <input id="email" type="email" placeholder="Enter your email">
+  <label>Password</label>
+  <input id="password" type="password" placeholder="Enter password">
+  <button id="loginBtn">Login</button>
+  <div id="loginMessage"></div>
+</section>
+
+<section id="appSection" class="hidden">
+  <nav>
+    <button data-page="generatePage">Generate Barcodes</button>
+    <button data-page="scanPage">Scan Boxes</button>
+    <button data-page="dashboardPage">Dashboard</button>
+    <button data-page="reportsPage">Reports / Excel</button>
+    <button id="logoutBtn" class="danger">Logout</button>
+  </nav>
+
+  <section id="generatePage" class="page card">
+    <h3>Generate Box Barcodes</h3>
+    <div class="grid">
+      <div><label>Customer</label><input id="gCustomer" placeholder="Customer"></div>
+      <div><label>PO Number</label><input id="gPO" placeholder="PO number"></div>
+      <div><label>Article</label><input id="gArticle" placeholder="Article"></div>
+      <div><label>Colour</label><input id="gColour" placeholder="Colour"></div>
+      <div><label>Size</label><input id="gSize" placeholder="Size"></div>
+      <div><label>Number of boxes / pairs</label><input id="gQuantity" type="number" min="1" max="500" value="10"></div>
+    </div>
+    <button id="generateBtn">Generate Barcodes</button>
+    <div id="generateMessage"></div>
+    <div id="printArea" class="label-grid"></div>
+    <button id="printBtn" class="secondary hidden">Print Barcode Labels</button>
+  </section>
+
+  <section id="scanPage" class="page card hidden">
+    <h3>Scan Shoe Box</h3>
+    <p class="small">Scan the Code 128 barcode on the box. Each accepted barcode counts one pair.</p>
+    <button id="startCamera">Open Camera Scanner</button>
+    <button id="stopCamera" class="secondary">Stop Camera</button>
+    <div id="reader"></div>
+    <label>Or enter barcode manually</label>
+    <input id="manualBarcode" placeholder="Enter barcode number">
+    <button id="manualScanBtn">Submit Scan</button>
+    <div id="scanMessage"></div>
+  </section>
+
+  <section id="dashboardPage" class="page card hidden">
+    <h3>Production Dashboard</h3>
+    <button id="refreshDashboard" class="secondary">Refresh Data</button>
+    <div class="grid">
+      <div class="stat">Generated Barcodes<strong id="totalGenerated">0</strong></div>
+      <div class="stat">Pairs Scanned<strong id="totalScanned">0</strong></div>
+      <div class="stat">Remaining Boxes<strong id="totalRemaining">0</strong></div>
+    </div>
+    <h3 style="margin-top:25px">Production Details</h3>
+    <div class="table-wrap">
+      <table>
+        <thead><tr>
+          <th>Customer</th><th>PO</th><th>Article</th>
+          <th>Colour</th><th>Size</th><th>Pairs</th>
+        </tr></thead>
+        <tbody id="dashboardRows"></tbody>
+      </table>
+    </div>
+  </section>
+
+  <section id="reportsPage" class="page card hidden">
+    <h3>Production Reports</h3>
+    <p>Download generated barcode records and scanned production records in Excel format.</p>
+    <button id="exportScans">Export Scanned Production</button>
+    <button id="exportGenerated" class="secondary">Export Generated Barcodes</button>
+    <div id="reportMessage"></div>
+  </section>
+</section>
+</div>
+
+<script type="module">
+import { initializeApp } from
+  "https://www.gstatic.com/firebasejs/13.5.1/firebase-app.js";
+
+import {
+  getAuth, signInWithEmailAndPassword,
+  onAuthStateChanged, signOut
+} from "https://www.gstatic.com/firebasejs/13.5.1/firebase-auth.js";
+
+import {
+  getFirestore, doc, getDoc, setDoc, getDocs,
+  collection, serverTimestamp
+} from "https://www.gstatic.com/firebasejs/13.5.1/firebase-firestore.js";
+
+// Firebase project configuration
+const firebaseConfig = {
+  apiKey: "AIzaSyB_2RLYoH2Wg-9DShTHr-F8IoBXaA6vRvI",
+  authDomain: "ppc-system-d4469.firebaseapp.com",
+  projectId: "ppc-system-d4469",
+  storageBucket: "ppc-system-d4469.firebasestorage.app",
+  messagingSenderId: "588877955714",
+  appId: "1:588877955714:web:8a4fb5ccf91a37f93fea9b"
+};
+
+const app = initializeApp(firebaseConfig);
+const auth = getAuth(app);
+const db = getFirestore(app);
+
+let currentUser = null;
+let scanner = null;
+let lastScan = "";
+let lastScanTime = 0;
+
+const el = id => document.getElementById(id);
+const showMessage = (id, message, good=false) => {
+  el(id).textContent = message;
+  el(id).style.color = good ? "green" : "#b83232";
+};
+
+onAuthStateChanged(auth, user => {
+  currentUser = user;
+  el("loginSection").classList.toggle("hidden", !!user);
+  el("appSection").classList.toggle("hidden", !user);
+  el("userLabel").textContent = user ? user.email : "";
+  if (user) showPage("generatePage");
+});
+
+el("loginBtn").onclick = async () => {
+  try {
+    await signInWithEmailAndPassword(
+      auth, el("email").value.trim(), el("password").value
+    );
+    showMessage("loginMessage", "Login successful.", true);
+  } catch (e) {
+    showMessage("loginMessage", e.message);
+  }
+};
+
+el("logoutBtn").onclick = async () => {
+  if (scanner) await stopScanner();
+  await signOut(auth);
+};
+
+function showPage(pageId) {
+  document.querySelectorAll(".page").forEach(p => p.classList.add("hidden"));
+  el(pageId).classList.remove("hidden");
+  if (pageId === "dashboardPage") loadDashboard();
+}
+document.querySelectorAll("nav button[data-page]").forEach(btn => {
+  btn.onclick = () => showPage(btn.dataset.page);
+});
+
+function makeBarcode() {
+  const random = crypto.getRandomValues(new Uint32Array(2));
+  return "SGFL" + Date.now().toString(36).toUpperCase() +
+    random[0].toString(36).toUpperCase() +
+    random[1].toString(36).toUpperCase();
+}
+
+el("generateBtn").onclick = async () => {
+  const customer = el("gCustomer").value.trim();
+  const po = el("gPO").value.trim();
+  const article = el("gArticle").value.trim();
+  const colour = el("gColour").value.trim();
+  const size = el("gSize").value.trim();
+  const quantity = Number(el("gQuantity").value);
+
+  if (!customer || !po || !article || !colour || !size ||
+      !Number.isInteger(quantity) || quantity < 1 || quantity > 500) {
+    showMessage("generateMessage", "Complete all fields. Quantity must be 1–500.");
+    return;
+  }
+
+  el("generateBtn").disabled = true;
+  el("printArea").innerHTML = "";
+  let saved = 0;
+
+  try {
+    for (let i = 0; i < quantity; i++) {
+      const barcode = makeBarcode();
+      const record = {
+        Barcode: barcode,
+        Customer: customer,
+        PO: po,
+        Article: article,
+        Colour: colour,
+        Size: size,
+        GeneratedBy: currentUser.email,
+        Status: "Active",
+        CreatedAt: serverTimestamp()
+      };
+
+      await setDoc(doc(db, "GeneratedBarcodes", barcode), record);
+
+      const label = document.createElement("div");
+      label.className = "barcode-label";
+      const details = document.createElement("div");
+      details.innerHTML =
+        `<strong>${escapeHtml(customer)}</strong><br>` +
+        `PO: ${escapeHtml(po)} | Article: ${escapeHtml(article)}<br>` +
+        `${escapeHtml(colour)} | Size: ${escapeHtml(size)}`;
+      const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+      label.append(details, svg);
+      el("printArea").appendChild(label);
+      JsBarcode(svg, barcode, {format:"CODE128", displayValue:true, height:48});
+      saved++;
+    }
+
+    showMessage("generateMessage",
+      saved + " unique barcode labels generated and saved.", true);
+    el("printBtn").classList.remove("hidden");
+  } catch (e) {
+    showMessage("generateMessage",
+      saved + " saved before an error: " + e.message);
+  } finally {
+    el("generateBtn").disabled = false;
+  }
+};
+
+function escapeHtml(value) {
+  return String(value).replace(/[&<>"']/g, c => ({
+    "&":"&amp;", "<":"&lt;", ">":"&gt;",
+    '"':"&quot;", "'":"&#39;"
+  })[c]);
+}
+el("printBtn").onclick = () => window.print();
+
+async function submitScan(rawValue) {
+  const barcode = String(rawValue || "").trim();
+  if (!barcode) {
+    showMessage("scanMessage", "Please scan or enter a barcode.");
+    return;
+  }
+
+  const now = Date.now();
+  if (barcode === lastScan && now - lastScanTime < 2500) return;
+  lastScan = barcode;
+  lastScanTime = now;
+
+  try {
+    const barcodeRef = doc(db, "GeneratedBarcodes", barcode);
+    const barcodeSnap = await getDoc(barcodeRef);
+
+    if (!barcodeSnap.exists()) {
+      showMessage("scanMessage", "Barcode not found. Check whether it was generated in this app.");
+      return;
+    }
+
+    const item = barcodeSnap.data();
+    if (item.Status !== "Active") {
+      showMessage("scanMessage", "This barcode is not active.");
+      return;
+    }
+
+    const scanRef = doc(db, "BoxScans", barcode);
+    const existing = await getDoc(scanRef);
+    if (existing.exists()) {
+      showMessage("scanMessage", "Duplicate scan rejected. This box was already counted.");
+      return;
+    }
+
+    await setDoc(scanRef, {
+      Barcode: barcode,
+      PO: item.PO,
+      Article: item.Article,
+      Colour: item.Colour,
+      Size: item.Size,
+      Customer: item.Customer,
+      ScannedBy: currentUser.email,
+      Status: "Valid",
+      ScannedAt: serverTimestamp()
+    });
+
+    showMessage("scanMessage",
+      "Accepted: 1 pair recorded. " + item.Article + " / " +
+      item.Colour + " / Size " + item.Size, true);
+    el("manualBarcode").value = "";
+  } catch (e) {
+    if (e.code === "permission-denied") {
+      showMessage("scanMessage", "Duplicate or unauthorised scan rejected.");
+    } else {
+      showMessage("scanMessage", "Scan error: " + e.message);
+    }
+  }
+}
+
+el("manualScanBtn").onclick = () => submitScan(el("manualBarcode").value);
+el("manualBarcode").addEventListener("keydown", e => {
+  if (e.key === "Enter") submitScan(el("manualBarcode").value);
+});
+
+el("startCamera").onclick = async () => {
+  try {
+    if (scanner) await stopScanner();
+    scanner = new Html5Qrcode("reader");
+    await scanner.start(
+      { facingMode: "environment" },
+      {
+  fps: 15,
+  aspectRatio: 1.777,
+  formatsToSupport: [Html5QrcodeSupportedFormats.CODE_128]
+},
+      decodedText => submitScan(decodedText),
+      () => {}
+    );
+    showMessage("scanMessage", "Camera scanner started.", true);
+  } catch (e) {
+    showMessage("scanMessage", "Camera could not start: " + e);
+  }
+};
+
+async function stopScanner() {
+  if (scanner) {
+    try {
+      if (scanner.isScanning) await scanner.stop();
+      scanner.clear();
+    } catch (e) {}
+    scanner = null;
+  }
+}
+el("stopCamera").onclick = stopScanner;
+
+async function getRows(collectionName) {
+  const snap = await getDocs(collection(db, collectionName));
+  return snap.docs.map(d => d.data());
+}
+
+async function loadDashboard() {
+  try {
+    const generated = await getRows("GeneratedBarcodes");
+    const scans = await getRows("BoxScans");
+
+    el("totalGenerated").textContent = generated.length;
+    el("totalScanned").textContent = scans.length;
+    el("totalRemaining").textContent = Math.max(0, generated.length - scans.length);
+
+    const groups = {};
+    scans.forEach(r => {
+      const key = [r.Customer, r.PO, r.Article, r.Colour, r.Size].join("|");
+      if (!groups[key]) groups[key] = {...r, Pairs: 0};
+      groups[key].Pairs++;
+    });
+
+    el("dashboardRows").innerHTML = Object.values(groups).map(r =>
+      `<tr><td>${escapeHtml(r.Customer || "")}</td>` +
+      `<td>${escapeHtml(r.PO || "")}</td>` +
+      `<td>${escapeHtml(r.Article || "")}</td>` +
+      `<td>${escapeHtml(r.Colour || "")}</td>` +
+      `<td>${escapeHtml(r.Size || "")}</td><td>${r.Pairs}</td></tr>`
+    ).join("") || "<tr><td colspan='6'>No production scans yet.</td></tr>";
+  } catch (e) {
+    showMessage("reportMessage", "Could not load dashboard: " + e.message);
+  }
+}
+el("refreshDashboard").onclick = loadDashboard;
+
+async function exportCollection(collectionName, filename) {
+  try {
+    const rows = await getRows(collectionName);
+    if (!rows.length) {
+      showMessage("reportMessage", "No records available to export.");
+      return;
+    }
+    const sheet = XLSX.utils.json_to_sheet(rows);
+    const book = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(book, sheet, "Records");
+    XLSX.writeFile(book, filename);
+    showMessage("reportMessage", "Excel report downloaded.", true);
+  } catch (e) {
+    showMessage("reportMessage", "Export error: " + e.message);
+  }
+}
+el("exportScans").onclick =
+  () => exportCollection("BoxScans", "SGFL_Scanned_Production.xlsx");
+el("exportGenerated").onclick =
+  () => exportCollection("GeneratedBarcodes", "SGFL_Generated_Barcodes.xlsx");
+
+</script>
+<script>
+if ("serviceWorker" in navigator) {
+  window.addEventListener("load", () => {
+    navigator.serviceWorker.register("./service-worker.js")
+      .then(() => console.log("SGFL service worker registered"))
+      .catch(error => console.error("Service worker registration failed:", error));
+  });
+}
+</script>
+</body>
+</html>

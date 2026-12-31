@@ -1,4 +1,4 @@
-
+﻿
 <!DOCTYPE html>
 <html lang="en">
 <head>
@@ -58,7 +58,7 @@ table { width: 100%; border-collapse: collapse; font-size: 14px; }
 th, td { border: 1px solid #dce1e8; padding: 9px; text-align: left; }
 th { background: #eaf0f7; }
 .table-wrap { overflow-x: auto; }
-#reader { max-width: 500px; margin: 15px auto; }
+#reader { max-width: 320px; margin: 15px auto; }
 #reader {
   position: relative;
   overflow: hidden;
@@ -277,7 +277,7 @@ el("generateBtn").onclick = async () => {
 
   if (!customer || !po || !article || !colour || !size ||
       !Number.isInteger(quantity) || quantity < 1 || quantity > 500) {
-    showMessage("generateMessage", "Complete all fields. Quantity must be 1–500.");
+    showMessage("generateMessage", "Complete all fields. Quantity must be 1â€“500.");
     return;
   }
 
@@ -312,10 +312,17 @@ el("generateBtn").onclick = async () => {
       const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
       label.append(details, svg);
       el("printArea").appendChild(label);
-      JsBarcode(svg, barcode, {format:"CODE128", displayValue:true, height:48});
+      JsBarcode(svg, barcode, {
+  format: "CODE128",
+  displayValue: true,
+  height: 38,
+  width: 1.5,
+  margin: 5,
+  fontSize: 12,
+  textMargin: 3
+});
       saved++;
     }
-
     showMessage("generateMessage",
       saved + " unique barcode labels generated and saved.", true);
     el("printBtn").classList.remove("hidden");
@@ -353,19 +360,22 @@ async function submitScan(rawValue) {
 
     if (!barcodeSnap.exists()) {
       showMessage("scanMessage", "Barcode not found. Check whether it was generated in this app.");
+      scanFeedback("duplicate");
       return;
     }
 
     const item = barcodeSnap.data();
     if (item.Status !== "Active") {
       showMessage("scanMessage", "This barcode is not active.");
+      scanFeedback("duplicate");
       return;
     }
 
     const scanRef = doc(db, "BoxScans", barcode);
     const existing = await getDoc(scanRef);
     if (existing.exists()) {
-      showMessage("scanMessage", "Duplicate scan rejected. This box was already counted.");
+      showMessage("scanMessage", "DUPLICATE SCAN! This box was already counted.");
+      scanFeedback("duplicate");
       return;
     }
 
@@ -384,10 +394,12 @@ async function submitScan(rawValue) {
     showMessage("scanMessage",
       "Accepted: 1 pair recorded. " + item.Article + " / " +
       item.Colour + " / Size " + item.Size, true);
+    scanFeedback("success");
     el("manualBarcode").value = "";
   } catch (e) {
     if (e.code === "permission-denied") {
       showMessage("scanMessage", "Duplicate or unauthorised scan rejected.");
+      scanFeedback("duplicate");
     } else {
       showMessage("scanMessage", "Scan error: " + e.message);
     }
@@ -506,3 +518,42 @@ if ("serviceWorker" in navigator) {
 </script>
 </body>
 </html>
+
+/* SGFL scan feedback */
+#scanPage.scan-success {
+  animation: sgflGreenFlash 0.45s ease;
+}
+
+#scanPage.scan-duplicate {
+  animation: sgflRedFlash 0.65s ease;
+}
+
+@keyframes sgflGreenFlash {
+  0%, 100% { background-color: white; }
+  50% { background-color: #b7f7c5; }
+}
+
+@keyframes sgflRedFlash {
+  0%, 100% { background-color: white; }
+  50% { background-color: #ffbaba; }
+}
+
+#scanMessage.feedback-duplicate {
+  background: #b00020;
+  color: white;
+  font-size: 20px;
+  font-weight: bold;
+  padding: 16px;
+  border-radius: 8px;
+  text-align: center;
+}
+
+#scanMessage.feedback-success {
+  background: #d8f5df;
+  color: #14532d;
+  font-size: 17px;
+  font-weight: bold;
+  padding: 12px;
+  border-radius: 8px;
+  text-align: center;
+}
