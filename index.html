@@ -59,6 +59,23 @@ th, td { border: 1px solid #dce1e8; padding: 9px; text-align: left; }
 th { background: #eaf0f7; }
 .table-wrap { overflow-x: auto; }
 #reader { max-width: 500px; margin: 15px auto; }
+#reader {
+  position: relative;
+  overflow: hidden;
+}
+
+#reader::after {
+  content: "";
+  position: absolute;
+  left: 7%;
+  right: 7%;
+  top: 50%;
+  height: 3px;
+  background: red;
+  box-shadow: 0 0 5px white;
+  z-index: 10;
+  pointer-events: none;
+}
 .label-grid {
   display: grid; grid-template-columns: repeat(2, 1fr); gap: 12px;
 }
@@ -389,9 +406,18 @@ el("startCamera").onclick = async () => {
     await scanner.start(
       { facingMode: "environment" },
       {
-  fps: 15,
+ 
+  fps: 25,
   aspectRatio: 1.777,
-  formatsToSupport: [Html5QrcodeSupportedFormats.CODE_128]
+  formatsToSupport: [Html5QrcodeSupportedFormats.CODE_128],
+  experimentalFeatures: {
+    useBarCodeDetectorIfSupported: true
+  },
+  videoConstraints: {
+    facingMode: "environment",
+    width: { ideal: 1920 },
+    height: { ideal: 1080 }
+  }
 },
       decodedText => submitScan(decodedText),
       () => {}
